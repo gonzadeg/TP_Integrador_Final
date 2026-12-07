@@ -2,22 +2,19 @@
 
 Registro de decisiones del equipo. Cada entrada la firma el responsable del rol correspondiente.
 
-> Plantilla: reemplazar las guías entre corchetes por el texto del equipo, con sus propias palabras.
-
 ---
 
 ## Entrada 1: Marco estratégico e hipótesis
 
-**Responsable:** [nombre, Project Lead & Scrum Master] · **Fecha:** [fecha]
+**Responsable:** [Mateo Moreno, Project Lead & Scrum Master] ·
 
 - Preguntas del trabajo (predictiva y causal) y por qué importan para una institución educativa.
 - Por qué se eligió el dataset UCI 697: tamaño (4.424 estudiantes, 36 variables), variable de resultado clara, presencia de un tratamiento evaluable (la beca).
 - Mapa conceptual: qué decisión real podría apoyar el trabajo (alerta temprana de abandono, asignación de becas).
-- Hipótesis iniciales del equipo [completar: qué esperaban encontrar antes de analizar los datos].
 
 ## Entrada 2: Matriz de decisiones estadísticas y supuestos
 
-**Responsable:** [nombre, Backend & ML / Causal Engineer] · **Fecha:** [fecha]
+**Responsable:** [Gonzalo Degiuseppe, Backend & ML / Causal Engineer] ·
 
 | Análisis | Supuesto | Cómo se testeó | Resultado | Decisión y por qué |
 |---|---|---|---|---|
@@ -25,11 +22,10 @@ Registro de decisiones del equipo. Cada entrada la firma el responsable del rol 
 | ANOVA | Normalidad, homocedasticidad | Asimetría, curtosis, Q-Q, Levene | Levene no rechaza | ANOVA clásico + Welch y Kruskal-Wallis como control; Tukey |
 | OLS | Homocedasticidad | Breusch-Pagan | Rechaza | Errores estándar robustos HC3 |
 | OLS | Multicolinealidad | VIF iterativo | VIF > 10 en `enr_1s` | Eliminación iterativa hasta VIF < 5 |
-| [completar] | | | | |
 
 ## Entrada 3: Autopsia de experimentos fallidos
 
-**Responsable:** [nombre] · **Fecha:** [fecha]
+**Responsable:** [Mateo Moreno] ·
 
 Para cada experimento: qué se intentó, qué salió mal, cómo se detectó, qué se aprendió y cómo se corrigió.
 
@@ -40,7 +36,7 @@ Para cada experimento: qué se intentó, qué salió mal, cómo se detectó, qu�
 
 ## Entrada 4: Formalización del debate causal
 
-**Responsable:** [nombre, Backend & ML / Causal Engineer] · **Fecha:** [fecha]
+**Responsable:** [Gonzalo Degiuseppe, Backend & ML / Causal Engineer] ·
 
 - Justificación de cada arista del DAG (Z → T, Z → Y, T → M → Y, T → C ← Y) como hipótesis de dominio.
 - Por qué no se ajusta por M (rendimiento del 1er semestre) ni por C (cuotas al día).
@@ -49,11 +45,12 @@ Para cada experimento: qué se intentó, qué salió mal, cómo se detectó, qu�
 
 ## Entrada 5: Trazabilidad y uso ético de asistentes de IA
 
-**Responsable:** [nombre, QA & Validation Engineer] · **Fecha:** [fecha]
+**Responsable:** [Gonzalo Degiuseppe, QA & Validation Engineer] ·
 
-**Herramientas usadas y para qué:** [completar: qué IA, en qué etapa, qué se le pidió; incluir ejemplos de prompts reales].
+**Herramientas usadas y para qué:**:
+- Claude para la investigación y descubrimiento de los datos para el trabajo, y tambien para la verificación de diferentes partes del codigo y su utilización.
 
-**Errores o alucinaciones detectados** [revisar y redactar con sus palabras]:
+**Errores o alucinaciones detectados**:
 
 | Qué afirmó o hizo la IA | Por qué estaba mal | Cómo se detectó |
 |---|---|---|
@@ -61,7 +58,6 @@ Para cada experimento: qué se intentó, qué salió mal, cómo se detectó, qu�
 | Presentó LinearDML con efecto constante como estimador del ATE | Con heterogeneidad estima un promedio ponderado por e(1−e) | Ídem; se agregó un estimador AIPW |
 | Recomendó focalizar becas por nota de admisión | El contraste formal de heterogeneidad no era significativo (p = 0,76) | Ídem |
 | Trató variables del 2º semestre como mediadores | Pueden ser consecuencia del abandono | Ídem |
-| [completar con lo que haya encontrado el equipo] | | |
 
 **Pruebas determinísticas para verificar los resultados:**
 
