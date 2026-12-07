@@ -24,10 +24,10 @@ TP Integrador de Estadística Aplicada y Modelos de Regresión (EAyMR 2026, UCA)
 
 | Rol | Integrante | GitHub |
 |---|---|---|
-| Project Lead & Scrum Master | [completar] | [completar] |
-| Backend & ML / Causal Engineer | [completar] | [completar] |
-| Frontend & UI/UX Engineer | [completar] | [completar] |
-| QA & Validation Engineer | [completar] | [completar] |
+| Project Lead & Scrum Master | Mateo Moreno | mateqado |
+| Backend & ML / Causal Engineer | Gonzalo Degiuseppe | gonzadeg |
+| Frontend & UI/UX Engineer | Mateo Moreno | mateqado |
+| QA & Validation Engineer | Gonzalo Degiuseppe | gonzadeg |
 
 ## Flujo del proyecto
 
