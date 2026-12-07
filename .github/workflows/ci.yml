@@ -1,0 +1,23 @@
+# Puerta de calidad: en cada Pull Request se corren el linter y los tests.
+name: Quality Gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Instalar dependencias
+        run: pip install -r app/requirements.txt pytest ruff
+      - name: Linter (ruff)
+        run: ruff check src app tests
+      - name: Tests (pytest)
+        run: pytest -v

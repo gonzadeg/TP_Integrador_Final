@@ -1,0 +1,300 @@
+{
+  "ate_tabla": [
+    {
+      "Estimador": "Diferencia cruda (no ajustada)",
+      "ATE (pp)": -26.51,
+      "IC95 inf": -28.97,
+      "IC95 sup": -23.87,
+      "Comentario": "No causal: no ajusta por confusión"
+    },
+    {
+      "Estimador": "Regresión, ajuste Z (HC3)",
+      "ATE (pp)": -16.84,
+      "IC95 inf": -19.6,
+      "IC95 sup": -14.08,
+      "Comentario": "Ignorabilidad; con heterogeneidad: promedio ponderado por varianza, no ATE"
+    },
+    {
+      "Estimador": "IPW estabilizado (bootstrap)",
+      "ATE (pp)": -16.04,
+      "IC95 inf": -21.19,
+      "IC95 sup": -11.88,
+      "Comentario": "Requiere ignorabilidad + positividad"
+    },
+    {
+      "Estimador": "LinearDRLearner (AIPW)",
+      "ATE (pp)": -18.39,
+      "IC95 inf": -21.18,
+      "IC95 sup": -15.61,
+      "Comentario": "Apunta al ATE; doblemente robusto"
+    },
+    {
+      "Estimador": "LinearDML (X=None)",
+      "ATE (pp)": -16.52,
+      "IC95 inf": -19.23,
+      "IC95 sup": -13.81,
+      "Comentario": "Efecto constante: ponderado por e(1−e), no ATE"
+    },
+    {
+      "Estimador": "CausalForestDML",
+      "ATE (pp)": -18.41,
+      "IC95 inf": -29.21,
+      "IC95 sup": -7.6,
+      "Comentario": "Ídem; X = edad, nota adm., género"
+    },
+    {
+      "Estimador": "[Ilustrativo] Z + M (mediador)",
+      "ATE (pp)": -11.28,
+      "IC95 inf": -13.78,
+      "IC95 sup": -8.78,
+      "Comentario": "MAL CONTROL: bloquea efecto indirecto (M = 1er sem.)"
+    },
+    {
+      "Estimador": "[Ilustrativo] Z + C (collider)",
+      "ATE (pp)": -13.76,
+      "IC95 inf": -16.36,
+      "IC95 sup": -11.16,
+      "Comentario": "MAL CONTROL: abre camino espurio"
+    },
+    {
+      "Estimador": "[Sensibilidad] sin Enrolled",
+      "ATE (pp)": -22.21,
+      "IC95 inf": -25.33,
+      "IC95 sup": -19.09,
+      "Comentario": "Cambia población"
+    }
+  ],
+  "refutaciones": [
+    {
+      "Refutador": "Placebo",
+      "Efecto original": -16.839797953226896,
+      "Efecto refutado": 0.024098098990351317,
+      "p-valor": 0.94,
+      "Dentro del IC95 original": false,
+      "Aprobado": true
+    },
+    {
+      "Refutador": "Causa común aleatoria",
+      "Efecto original": -16.839797953226896,
+      "Efecto refutado": -16.842960741633437,
+      "p-valor": 0.96,
+      "Dentro del IC95 original": true,
+      "Aprobado": true
+    },
+    {
+      "Refutador": "Subconjunto (80%)",
+      "Efecto original": -16.839797953226896,
+      "Efecto refutado": -16.78417269580436,
+      "p-valor": 0.8400000000000001,
+      "Dentro del IC95 original": true,
+      "Aprobado": true
+    }
+  ],
+  "cate_subgrupos": [
+    {
+      "Subgrupo": "Edad ≤ 20",
+      "n": 2551,
+      "tratados": 829,
+      "ATE": -13.75,
+      "IC inf": -23.14,
+      "IC sup": -4.37
+    },
+    {
+      "Subgrupo": "Edad 21–25",
+      "n": 828,
+      "tratados": 168,
+      "ATE": -20.18,
+      "IC inf": -30.41,
+      "IC sup": -9.95
+    },
+    {
+      "Subgrupo": "Edad > 25",
+      "n": 1045,
+      "tratados": 102,
+      "ATE": -28.37,
+      "IC inf": -42.39,
+      "IC sup": -14.36
+    },
+    {
+      "Subgrupo": "Nota adm. < 120",
+      "n": 1332,
+      "tratados": 293,
+      "ATE": -23.57,
+      "IC inf": -34.67,
+      "IC sup": -12.46
+    },
+    {
+      "Subgrupo": "Nota adm. 120–140",
+      "n": 2430,
+      "tratados": 642,
+      "ATE": -16.34,
+      "IC inf": -26.92,
+      "IC sup": -5.75
+    },
+    {
+      "Subgrupo": "Nota adm. > 140",
+      "n": 662,
+      "tratados": 164,
+      "ATE": -15.63,
+      "IC inf": -26.63,
+      "IC sup": -4.63
+    },
+    {
+      "Subgrupo": "Mujer (gender=0)",
+      "n": 2868,
+      "tratados": 867,
+      "ATE": -16.91,
+      "IC inf": -26.89,
+      "IC sup": -6.93
+    },
+    {
+      "Subgrupo": "Varón (gender=1)",
+      "n": 1556,
+      "tratados": 232,
+      "ATE": -21.16,
+      "IC inf": -33.34,
+      "IC sup": -8.98
+    }
+  ],
+  "heterogeneidad": [
+    {
+      "variable": "edad_21_25",
+      "coef (dif. de efecto, pp)": -9.123,
+      "IC inf": -16.711,
+      "IC sup": -1.534,
+      "p-valor": 0.018
+    },
+    {
+      "variable": "edad_>25",
+      "coef (dif. de efecto, pp)": -16.963,
+      "IC inf": -26.547,
+      "IC sup": -7.38,
+      "p-valor": 0.001
+    },
+    {
+      "variable": "varón",
+      "coef (dif. de efecto, pp)": -5.666,
+      "IC inf": -12.461,
+      "IC sup": 1.129,
+      "p-valor": 0.102
+    },
+    {
+      "variable": "nota_adm>140",
+      "coef (dif. de efecto, pp)": 1.136,
+      "IC inf": -5.992,
+      "IC sup": 8.264,
+      "p-valor": 0.755
+    }
+  ],
+  "dag_conceptual": [
+    [
+      "Z",
+      "T"
+    ],
+    [
+      "Z",
+      "Y"
+    ],
+    [
+      "Z",
+      "M"
+    ],
+    [
+      "T",
+      "Y"
+    ],
+    [
+      "T",
+      "M"
+    ],
+    [
+      "T",
+      "C"
+    ],
+    [
+      "Y",
+      "C"
+    ],
+    [
+      "M",
+      "Y"
+    ],
+    [
+      "U",
+      "T"
+    ],
+    [
+      "U",
+      "Y"
+    ]
+  ],
+  "Z": [
+    "age",
+    "gender",
+    "admission_grade",
+    "prev_grade",
+    "displaced",
+    "special_needs",
+    "international",
+    "unemployment",
+    "inflation",
+    "gdp",
+    "Application_order",
+    "z11_Course_8014",
+    "z12_Course_9003",
+    "z13_Course_9070",
+    "z14_Course_9085",
+    "z15_Course_9119",
+    "z16_Course_9130",
+    "z17_Course_9147",
+    "z18_Course_9238",
+    "z19_Course_9254",
+    "z20_Course_9500",
+    "z21_Course_9556",
+    "z22_Course_9670",
+    "z23_Course_9773",
+    "z24_Course_9853",
+    "z25_Course_9991",
+    "z26_Marital_status_2",
+    "z27_Marital_status_4",
+    "z28_Mothers_qualification_12",
+    "z29_Mothers_qualification_19",
+    "z30_Mothers_qualification_2",
+    "z31_Mothers_qualification_3",
+    "z32_Mothers_qualification_34",
+    "z33_Mothers_qualification_37",
+    "z34_Mothers_qualification_38",
+    "z35_Mothers_qualification_4",
+    "z36_Fathers_qualification_12",
+    "z37_Fathers_qualification_19",
+    "z38_Fathers_qualification_2",
+    "z39_Fathers_qualification_3",
+    "z40_Fathers_qualification_34",
+    "z41_Fathers_qualification_37",
+    "z42_Fathers_qualification_38",
+    "z43_Fathers_qualification_4",
+    "z44_Application_mode_15",
+    "z45_Application_mode_16",
+    "z46_Application_mode_17",
+    "z47_Application_mode_18",
+    "z48_Application_mode_39",
+    "z49_Application_mode_42",
+    "z50_Application_mode_43",
+    "z51_Application_mode_44",
+    "z52_Application_mode_51",
+    "z53_Application_mode_53",
+    "z54_Application_mode_7"
+  ],
+  "M": [
+    "appr_1s",
+    "grade_1s"
+  ],
+  "C": [
+    "fees_ok"
+  ],
+  "robustness_value": {
+    "RV_1": 0.14983495532254168,
+    "RV_1_alpha05": 0.12430285007528837
+  },
+  "seed": 42
+}
