@@ -7,7 +7,7 @@
 
 TP Integrador de Estadística Aplicada y Modelos de Regresión (EAyMR 2026, UCA).
 
-**Web App:** [completar con el link de Streamlit Cloud]
+**Web App:** https://abandono-becas-uca.streamlit.app
 
 ## Preguntas
 
