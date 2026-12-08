@@ -1,6 +1,6 @@
-"""Web App del TP Integrador: exploración, predicción del abandono y simulación del efecto de la beca.
+"""Web App del TP Integrador: exploración, predicción del abandono y efecto de la beca.
 
-Primera versión funcional ("tracer bullet"): usa los artefactos que genera el notebook en /artifacts.
+Usa los artefactos que genera el notebook en /artifacts.
 Ejecutar localmente desde la raíz del repo:  streamlit run app/streamlit_app.py
 """
 import json
@@ -8,21 +8,61 @@ import sys
 from pathlib import Path
 
 import joblib
-import matplotlib.pyplot as plt
-import networkx as nx
 import numpy as np
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from tpi.data import download_data, load_data  # noqa: E402
-from tpi.features import COURSES  # noqa: E402
+from tpi.features import CAT_COLS, COURSES  # noqa: E402
 
 ART = ROOT / "artifacts"
-COLORES = {"Graduate": "tab:green", "Enrolled": "tab:orange", "Dropout": "tab:red"}
+
+# ------------------------------------------------------------------ estilo
+# Paleta categórica validada (colorblind-safe para 3 categorías). Orden fijo por entidad.
+COLOR = {"Graduate": "#257de0", "Dropout": "#f47230", "Enrolled": "#00b894"}
+ESTADO = {"Graduate": "Se graduó", "Enrolled": "Sigue inscripto", "Dropout": "Abandonó"}
+SUBE, BAJA = "#f47230", "#257de0"          # contribución que sube / baja el riesgo
+TEXTO, TEXTO_2, GRILLA, EJE = "#191919", "#666666", "#ececec", "#cfcfcf"
+
+NOMBRE = {
+    "admission_grade": "Nota de admisión", "prev_grade": "Nota del secundario", "age": "Edad al ingreso",
+    "gender": "Género", "scholarship": "Beca", "displaced": "Desplazado de su ciudad", "special_needs": "Necesidades especiales",
+    "international": "Estudiante internacional", "unemployment": "Desempleo", "inflation": "Inflación", "gdp": "PBI",
+    "Application order": "Orden de preferencia de la carrera", "Daytime/evening attendance": "Turno",
+    "cred_1s": "Materias convalidadas", "enr_1s": "Materias inscriptas", "eval_1s": "Evaluaciones rendidas",
+    "appr_1s": "Materias aprobadas", "grade_1s": "Nota promedio", "noeval_1s": "Materias sin evaluación",
+    "Course": "Carrera", "Marital status": "Estado civil", "Application mode": "Modo de ingreso",
+    "Previous qualification": "Estudios previos", "Mother's qualification": "Estudios de la madre",
+    "Father's qualification": "Estudios del padre",
+}
+ESTADO_CIVIL = {1: "Soltero/a", 2: "Casado/a", 3: "Viudo/a", 4: "Divorciado/a", 5: "Unión de hecho", 6: "Separado/a"}
+NOCTURNAS = {8014, 9991}   # únicas carreras de turno noche
+
+
+def estilo(fig, titulo=None, alto=380):
+    fig.update_layout(
+        template="simple_white", height=alto, margin=dict(l=8, r=8, t=56 if titulo else 12, b=8),
+        title=dict(text=titulo, x=0, xanchor="left", font=dict(size=15, color=TEXTO)) if titulo else None,
+        font=dict(size=13, color=TEXTO), hoverlabel=dict(bgcolor="white", font_size=13),
+        legend=dict(orientation="h", x=0, y=1.0, yanchor="bottom", title=None),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+    )
+    fig.update_xaxes(showgrid=False, linecolor=EJE, tickcolor=EJE, title_font=dict(color=TEXTO_2))
+    fig.update_yaxes(showgrid=True, gridcolor=GRILLA, linecolor=EJE, tickcolor=EJE, title_font=dict(color=TEXTO_2))
+    return fig
+
 
 st.set_page_config(page_title="Abandono universitario y becas", layout="wide")
+st.markdown("""
+<style>
+  .block-container {max-width: 1150px; padding-top: 2.2rem;}
+  [data-testid="stMetricValue"] {font-size: 1.9rem;}
+  .intro {color: #555; font-size: 0.98rem; margin: -0.4rem 0 1.2rem 0;}
+</style>""", unsafe_allow_html=True)
+CONFIG = {"displayModeBar": False}
 
 
 @st.cache_data
@@ -38,154 +78,262 @@ def cargar_modelos():
 
 @st.cache_data
 def cargar_causal():
-    res = json.loads((ART / "causal_results.json").read_text(encoding="utf-8"))
-    return res, pd.read_csv(ART / "cate_grid.csv")
+    return json.loads((ART / "causal_results.json").read_text(encoding="utf-8")), pd.read_csv(ART / "cate_grid.csv")
 
 
 df = cargar_datos()
 logit, pca = cargar_modelos()
-res, grid = cargar_causal()
+res, grilla = cargar_causal()
+tasa_global = df.dropout.mean()
 
 st.title("Abandono universitario y becas")
-st.caption("TP Integrador EAyMR 2026 (UCA) · Datos: *Predict Students' Dropout and Academic Success* (UCI 697), "
-           "Instituto Politécnico de Portalegre, ingresantes 2008/09 a 2018/19.")
+st.markdown(
+    "<p class='intro'>4.424 estudiantes del Instituto Politécnico de Portalegre (Portugal), ingresantes entre 2008 y 2018. "
+    "¿Quién abandona, quién está en riesgo y cuánto ayuda una beca?</p>", unsafe_allow_html=True)
 
-tab1, tab2, tab3 = st.tabs(["1. Exploración", "2. Predicción del abandono", "3. Simulación de la beca"])
+tab1, tab2, tab3 = st.tabs(["Exploración", "Riesgo de abandono", "Efecto de la beca"])
 
-# ------------------------------------------------------------------ 1. Exploración
+# ================================================================== 1. Exploración
 with tab1:
-    c1, c2, c3 = st.columns(3)
-    estados = c1.multiselect("Situación final", ["Graduate", "Enrolled", "Dropout"], default=["Graduate", "Enrolled", "Dropout"])
-    edad = c2.slider("Edad al ingreso", int(df.age.min()), int(df.age.max()), (int(df.age.min()), int(df.age.max())))
-    beca = c3.selectbox("Beca", ["Todos", "Con beca", "Sin beca"])
+    st.caption("Cómo son los estudiantes según cómo terminaron su carrera. Usá los filtros para elegir un grupo.")
+    f1, f2, f3 = st.columns([2.6, 2, 1.2])
+    estados = f1.multiselect("Situación al final de la carrera", list(ESTADO), default=list(ESTADO), format_func=ESTADO.get)
+    edad = f2.slider("Edad al ingreso", int(df.age.min()), int(df.age.max()), (int(df.age.min()), int(df.age.max())))
+    beca = f3.radio("¿Tiene beca?", ["Todos", "Sí", "No"], horizontal=True)
     f = df[df.Target.isin(estados) & df.age.between(*edad)]
     if beca != "Todos":
-        f = f[f.scholarship == (1 if beca == "Con beca" else 0)]
+        f = f[f.scholarship == (1 if beca == "Sí" else 0)]
 
     m1, m2, m3 = st.columns(3)
     m1.metric("Estudiantes", f"{len(f):,}".replace(",", "."))
-    m2.metric("Tasa de abandono", f"{f.dropout.mean():.1%}" if len(f) else "–")
-    m3.metric("Con beca", f"{f.scholarship.mean():.1%}" if len(f) else "–")
+    m2.metric("Abandonaron", f"{f.dropout.mean():.0%}" if len(f) else "–")
+    m3.metric("Tienen beca", f"{f.scholarship.mean():.0%}" if len(f) else "–")
 
-    if len(f) > 0:
+    if len(f) == 0:
+        st.info("No hay estudiantes con esos filtros.")
+    else:
         g1, g2 = st.columns(2)
-        Z = pca["pca"].transform(pca["scaler"].transform(f[pca["cols"]]))
-        fig, ax = plt.subplots(figsize=(6, 4.5))
-        for tg in estados:
-            m = (f.Target == tg).values
-            ax.scatter(Z[m, 0], Z[m, 1], s=6, alpha=.45, c=COLORES[tg], label=tg)
-        ax.set(title="Proyección en las dos primeras componentes principales", xlabel="PC1 (volumen de actividad académica)",
-               ylabel="PC2 (calidad del rendimiento)")
-        ax.legend()
-        g1.pyplot(fig)
+        with g1:
+            opciones = ["appr_1s", "grade_1s", "admission_grade", "age", "enr_1s", "prev_grade"]
+            var = st.selectbox("Variable", opciones, format_func=lambda v: NOMBRE[v] + (" (1er semestre)" if v.endswith("_1s") else ""))
+            fig = go.Figure()
+            for e in [e for e in ESTADO if e in estados]:
+                fig.add_trace(go.Box(x=f.loc[f.Target == e, var], name=ESTADO[e], marker_color=COLOR[e], line_width=1.5,
+                                     boxmean=True, hovertemplate="%{x}<extra>" + ESTADO[e] + "</extra>"))
+            estilo(fig, f"{NOMBRE[var]} según la situación final", alto=360)
+            fig.update_layout(showlegend=False)
+            fig.update_xaxes(title=NOMBRE[var], showgrid=True, gridcolor=GRILLA)
+            fig.update_yaxes(showgrid=False, autorange="reversed")
+            st.plotly_chart(fig, use_container_width=True, config=CONFIG)
+            st.caption("La caja abarca al 50 % central del grupo; la línea es la mediana y la línea punteada, el promedio.")
+        with g2:
+            Z = pca["pca"].transform(pca["scaler"].transform(f[pca["cols"]]))
+            ev = pca["pca"].explained_variance_ratio_
+            fig = go.Figure()
+            for e in [e for e in ESTADO if e in estados]:
+                m = (f.Target == e).values
+                fig.add_trace(go.Scattergl(
+                    x=Z[m, 0], y=Z[m, 1], mode="markers", name=ESTADO[e],
+                    marker=dict(color=COLOR[e], size=6, opacity=0.55, line=dict(width=0.5, color="white")),
+                    customdata=np.c_[f.loc[m, "age"], f.loc[m, "appr_1s"], f.loc[m, "grade_1s"]],
+                    hovertemplate=ESTADO[e] + "<br>Edad: %{customdata[0]}<br>Aprobadas 1er sem.: %{customdata[1]}"
+                                  "<br>Nota 1er sem.: %{customdata[2]:.1f}<extra></extra>"))
+            estilo(fig, "Mapa de perfiles académicos", alto=420)
+            fig.update_xaxes(title=f"Volumen de actividad académica ({ev[0]:.0%} de la variación)", zeroline=False, showticklabels=False)
+            fig.update_yaxes(title=f"Calidad del rendimiento ({ev[1]:.0%})", zeroline=False, showticklabels=False, showgrid=False)
+            st.plotly_chart(fig, use_container_width=True, config=CONFIG)
+            st.caption("Cada punto es un estudiante; los puntos cercanos tienen perfiles parecidos (análisis de componentes principales).")
 
-        opciones = ["admission_grade", "age", "appr_1s", "grade_1s", "enr_1s", "prev_grade", "unemployment"]
-        var = g2.selectbox("Variable a inspeccionar", opciones)
-        fig, ax = plt.subplots(figsize=(6, 4.5))
-        for tg in estados:
-            ax.hist(f.loc[f.Target == tg, var], bins=30, alpha=.5, color=COLORES[tg], label=tg, density=True)
-        ax.set(title=f"Distribución de {var} por situación final", xlabel=var, ylabel="Densidad")
-        ax.legend()
-        g2.pyplot(fig)
-
-# ------------------------------------------------------------------ 2. Predicción
+# ================================================================== 2. Riesgo de abandono
 with tab2:
-    st.markdown("Modelo: **regresión logística** del escenario B (información disponible al terminar el 1er semestre). "
-                "Sus probabilidades están bien calibradas en Test (Brier 0,113; ver sección 3.2 del notebook).")
+    st.caption("Estimá la probabilidad de que un estudiante abandone, con la información disponible al terminar el 1er semestre. "
+               "Es una predicción: indica riesgo, no causas.")
     feats = logit["features"]
-    perfil = df[feats].mode().iloc[0].copy()                      # perfil de referencia: valor más frecuente
+    perfil = df[feats].mode().iloc[0].copy()                       # valores más frecuentes
     for c in df[feats].select_dtypes("number").columns:
         if df[c].nunique() > 10:
-            perfil[c] = df[c].median()
+            perfil[c] = float(df[c].median())
 
-    c1, c2, c3 = st.columns(3)
-    curso = c1.selectbox("Carrera", sorted(df.Course.unique()), format_func=lambda k: COURSES.get(k, str(k)),
-                         index=sorted(df.Course.unique()).index(int(perfil["Course"])))
-    perfil["Course"] = curso
-    perfil["age"] = c1.number_input("Edad al ingreso", 17, 70, int(perfil["age"]))
-    perfil["gender"] = 1 if c1.radio("Género", ["Mujer", "Varón"], horizontal=True) == "Varón" else 0
-    perfil["scholarship"] = 1 if c2.radio("¿Tiene beca?", ["No", "Sí"], horizontal=True) == "Sí" else 0
-    perfil["admission_grade"] = c2.slider("Nota de admisión", 95.0, 190.0, float(perfil["admission_grade"]))
-    perfil["enr_1s"] = c3.number_input("Materias inscriptas (1er sem.)", 0, 26, int(perfil["enr_1s"]))
-    perfil["eval_1s"] = c3.number_input("Evaluaciones rendidas (1er sem.)", 0, 45, int(perfil["eval_1s"]))
-    perfil["appr_1s"] = c3.number_input("Materias aprobadas (1er sem.)", 0, 26, min(int(perfil["appr_1s"]), int(perfil["enr_1s"])))
-    perfil["grade_1s"] = c2.slider("Nota promedio de las aprobadas (1er sem.)", 0.0, 20.0,
-                                   float(perfil["grade_1s"]) if perfil["appr_1s"] > 0 else 0.0)
+    c1, c2 = st.columns(2, gap="large")
+    with c1:
+        st.markdown("**Al ingresar**")
+        cursos = sorted(df.Course.unique())
+        perfil["Course"] = st.selectbox("Carrera", cursos, index=cursos.index(int(perfil["Course"])),
+                                        format_func=lambda k: COURSES.get(k, str(k)))
+        a, b = st.columns(2)
+        perfil["age"] = a.number_input("Edad", 17, 70, int(perfil["age"]))
+        perfil["gender"] = 1 if b.radio("Género", ["Mujer", "Varón"], horizontal=True) == "Varón" else 0
+        perfil["admission_grade"] = st.slider("Nota de admisión (escala 0–200)", 95.0, 190.0, float(perfil["admission_grade"]), step=0.5)
+        perfil["scholarship"] = 1 if st.radio("¿Tiene beca?", ["No", "Sí"], horizontal=True) == "Sí" else 0
+    with c2:
+        st.markdown("**En el 1er semestre**")
+        a, b, c = st.columns(3)
+        perfil["enr_1s"] = a.number_input("Materias inscriptas", 0, 26, int(perfil["enr_1s"]))
+        perfil["eval_1s"] = b.number_input("Evaluaciones rendidas", 0, 45, int(perfil["eval_1s"]))
+        perfil["appr_1s"] = c.number_input("Materias aprobadas", 0, 26, int(perfil["appr_1s"]), key="aprobadas")
+        if perfil["appr_1s"] == 0:
+            perfil["grade_1s"] = 0.0
+            st.slider("Nota promedio de las aprobadas (escala 0–20)", 0.0, 20.0, 0.0, disabled=True,
+                      help="Sin materias aprobadas no hay nota promedio.")
+        else:
+            perfil["grade_1s"] = st.slider("Nota promedio de las aprobadas (escala 0–20)", 10.0, 20.0,
+                                           max(10.0, float(perfil["grade_1s"])), step=0.1, help="En Portugal se aprueba con 10.")
 
-    X1 = pd.DataFrame([perfil])[feats]
-    pipe = logit["modelo"]
-    p = pipe.predict_proba(X1)[0, 1]
-    st.metric("Probabilidad estimada de abandono", f"{p:.1%}", help="Asociación predictiva, no efecto causal.")
+    with st.expander("Más datos del estudiante (opcional)"):
+        a, b, c = st.columns(3)
+        perfil["Marital status"] = a.selectbox("Estado civil", list(ESTADO_CIVIL), format_func=ESTADO_CIVIL.get)
+        perfil["prev_grade"] = b.slider("Nota del secundario (0–200)", 95.0, 190.0, float(perfil["prev_grade"]), step=0.5)
+        perfil["cred_1s"] = c.number_input("Materias convalidadas (1er sem.)", 0, 20, int(perfil["cred_1s"]))
+        a, b, c = st.columns(3)
+        perfil["displaced"] = int(a.checkbox("Se mudó para estudiar", value=bool(perfil["displaced"])))
+        perfil["special_needs"] = int(b.checkbox("Necesidades educativas especiales", value=bool(perfil["special_needs"])))
+        perfil["international"] = int(c.checkbox("Estudiante internacional", value=bool(perfil["international"])))
+        st.caption("El resto de los datos (modo de ingreso, estudios previos, estudios de los padres, orden de preferencia y "
+                   "contexto económico) se fija en el valor más frecuente entre los estudiantes.")
+    perfil["Daytime/evening attendance"] = 0 if int(perfil["Course"]) in NOCTURNAS else 1   # el turno lo define la carrera
 
-    # Explicación del caso: contribución de cada variable al log-odds respecto del alumno promedio de la muestra
-    prep, coef = pipe.named_steps["p"], pipe.named_steps["m"].coef_[0]
-    dense = lambda a: a.toarray() if hasattr(a, "toarray") else np.asarray(a)  # noqa: E731
-    xc, xm = dense(prep.transform(X1))[0], dense(prep.transform(df[feats])).mean(axis=0)
-    nombres = [n.split("__", 1)[1] for n in prep.get_feature_names_out()]
-    orig = [next((c for c in ["Course", "Marital status", "Application mode", "Previous qualification",
-                              "Mother's qualification", "Father's qualification"] if n.startswith(c + "_")), n) for n in nombres]
-    contrib = pd.Series((xc - xm) * coef, index=orig).groupby(level=0).sum()
-    top = contrib.reindex(contrib.abs().sort_values(ascending=False).index).head(8)[::-1]
-    fig, ax = plt.subplots(figsize=(7, 3.8))
-    ax.barh(top.index, top.values, color=["tab:red" if v > 0 else "tab:green" for v in top.values])
-    ax.axvline(0, c="k", lw=.8)
-    ax.set(title="Qué empuja la predicción de este caso (vs. el alumno promedio)", xlabel="Contribución al log-odds de abandono")
-    st.pyplot(fig)
-    st.caption("Rojo: aumenta el riesgo estimado; verde: lo reduce. Son contribuciones predictivas del modelo, no palancas causales.")
+    # Validaciones de coherencia
+    errores = []
+    if perfil["appr_1s"] > perfil["enr_1s"] + perfil["cred_1s"]:
+        errores.append("Las materias aprobadas no pueden superar a las inscriptas (más las convalidadas).")
+    if perfil["eval_1s"] < perfil["appr_1s"] - perfil["cred_1s"]:
+        errores.append("Para aprobar materias hay que rendir al menos esa cantidad de evaluaciones.")
 
-# ------------------------------------------------------------------ 3. Simulación causal
+    st.divider()
+    if errores:
+        for e in errores:
+            st.error(e)
+    else:
+        pipe = logit["modelo"]
+        X1 = pd.DataFrame([perfil])[feats]
+        p = pipe.predict_proba(X1)[0, 1]
+        r1, r2 = st.columns([1, 2.2], gap="large")
+        with r1:
+            nivel = "Alto" if p >= 0.5 else ("Medio" if p >= 0.2 else "Bajo")
+            st.metric("Riesgo estimado de abandono", f"{p:.0%}", f"{(p - tasa_global) * 100:+.0f} pp vs. promedio",
+                      delta_color="inverse")
+            st.markdown(f"**Nivel: {nivel}**  \n<span style='color:{TEXTO_2};font-size:0.9rem'>Promedio de todos los estudiantes: "
+                        f"{tasa_global:.0%}. Referencia: bajo < 20 %, alto ≥ 50 %.</span>", unsafe_allow_html=True)
+        with r2:
+            # Contribución de cada variable al log-odds, frente al estudiante promedio
+            prep, coef = pipe.named_steps["p"], pipe.named_steps["m"].coef_[0]
+            denso = lambda a: a.toarray() if hasattr(a, "toarray") else np.asarray(a)  # noqa: E731
+            xc, xm = denso(prep.transform(X1))[0], denso(prep.transform(df[feats])).mean(axis=0)
+            nombres = [n.split("__", 1)[1] for n in prep.get_feature_names_out()]
+            orig = [next((c for c in CAT_COLS if n.startswith(c + "_")), n) for n in nombres]
+            contrib = pd.Series((xc - xm) * coef, index=orig).groupby(level=0).sum()
+            top = contrib.reindex(contrib.abs().sort_values(ascending=False).index).head(6)[::-1]
+            fig = go.Figure(go.Bar(
+                x=top.values, y=[NOMBRE.get(i, i) for i in top.index], orientation="h",
+                marker=dict(color=[SUBE if v > 0 else BAJA for v in top.values], cornerradius=4),
+                hovertemplate="%{y}: %{x:+.2f}<extra></extra>"))
+            estilo(fig, "Qué está pesando en esta predicción", alto=300)
+            fig.add_vline(x=0, line_color=EJE, line_width=1)
+            fig.update_xaxes(title="Naranja: sube el riesgo · Azul: lo baja (vs. el estudiante promedio)", showticklabels=False)
+            fig.update_yaxes(showgrid=False)
+            st.plotly_chart(fig, use_container_width=True, config=CONFIG)
+        st.caption("Modelo: regresión logística (AUC 0,89 en datos no usados para entrenar; probabilidades bien calibradas). "
+                   "Las contribuciones describen el modelo, no qué pasaría si se cambiara una variable.")
+
+# ================================================================== 3. Efecto de la beca
 with tab3:
+    st.caption("¿Cuánto cambia la probabilidad de abandonar si se otorga una beca? Es una estimación causal: vale si se cumplen "
+               "los supuestos del análisis (sobre todo, que no haya diferencias importantes sin medir entre becarios y no becarios).")
     ate = {r["Estimador"]: r for r in res["ate_tabla"]}
-    aipw = ate["LinearDRLearner (AIPW)"]
-    st.markdown("**Pregunta:** ¿cuánto cambiaría la probabilidad de abandono si se otorgara una beca, *do(T = 1)*, "
-                "frente a no otorgarla, *do(T = 0)*? Válido solo bajo los supuestos de identificación del notebook (sección 4.0).")
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Efecto promedio (ATE, AIPW)", f"{aipw['ATE (pp)']:.1f} pp", help="Puntos porcentuales de probabilidad de abandono")
-    c2.metric("IC 95 %", f"[{aipw['IC95 inf']:.1f}; {aipw['IC95 sup']:.1f}] pp")
-    c3.metric("Diferencia cruda (sin ajustar)", f"{ate['Diferencia cruda (no ajustada)']['ATE (pp)']:.1f} pp")
+    aipw, cruda = ate["LinearDRLearner (AIPW)"], ate["Diferencia cruda (no ajustada)"]
 
-    st.subheader("Semáforo de refutaciones (DoWhy)")
-    cols = st.columns(3)
-    for col, r in zip(cols, res["refutaciones"]):
-        txt = f"**{r['Refutador']}**  \nEfecto original {r['Efecto original']:.2f} → refutado {r['Efecto refutado']:.2f}"
-        (col.success if r["Aprobado"] else col.error)(txt + ("  \nAprobado" if r["Aprobado"] else "  \nNo aprobado"))
-    st.caption(f"Robustness value: {res['robustness_value']['RV_1']:.2f}. Un confusor no observado con R² parcial menor a ese valor "
-               "con la beca y con el abandono no alcanzaría para anular el efecto.")
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Efecto estimado de la beca", f"{aipw['ATE (pp)']:.1f} pp".replace(".", ","),
+              help="Cambio promedio en la probabilidad de abandono, en puntos porcentuales (estimador AIPW).")
+    m2.metric("Rango plausible (IC 95 %)", f"{aipw['IC95 inf']:.0f} a {aipw['IC95 sup']:.0f} pp")
+    m3.metric("Diferencia sin ajustar", f"{cruda['ATE (pp)']:.1f} pp".replace(".", ","),
+              help="Comparación directa entre becarios y no becarios, sin tener en cuenta en qué más se diferencian.")
+    st.caption(f"Los becarios abandonan {abs(cruda['ATE (pp)']):.0f} puntos menos, pero parte de esa diferencia se debe a que ya eran "
+               f"distintos al ingresar (por ejemplo, más jóvenes). Comparando estudiantes parecidos, el efecto atribuible a la beca "
+               f"es de unos {abs(aipw['ATE (pp)']):.0f} puntos.")
 
-    g1, g2 = st.columns(2)
+    st.markdown("##### Pruebas de robustez")
+    explicacion = {"Placebo": "Con una beca asignada al azar, el efecto desaparece.",
+                   "Causa común aleatoria": "Agregar una variable irrelevante no cambia el efecto.",
+                   "Subconjunto (80%)": "Con el 80 % de los datos, el efecto se mantiene."}
+    for col, r in zip(st.columns(3), res["refutaciones"]):
+        caja = col.success if r["Aprobado"] else col.error
+        caja(f"**{r['Refutador']}**: {'aprobada' if r['Aprobado'] else 'no aprobada'}  \n{explicacion.get(r['Refutador'], '')}")
+
+    st.divider()
+    g1, g2 = st.columns(2, gap="large")
     with g1:
-        st.subheader("DAG causal")
-        con_u = st.checkbox("Mostrar el confusor no observado U", value=True)
-        G = nx.DiGraph([tuple(e) for e in res["dag_conceptual"] if con_u or "U" not in e])
-        pos = {"Z": (0, 1), "U": (2, 1.6), "T": (0, 0), "M": (1.5, .5), "Y": (3, 0), "C": (1.5, -.8)}
-        etiquetas = {"Z": "Z\nbasales", "U": "U\nno obs.", "T": "T\nbeca", "M": "M\nrend. 1er sem.", "Y": "Y\nabandono", "C": "C\ncuotas"}
-        fig, ax = plt.subplots(figsize=(6, 4))
-        nx.draw_networkx(G, pos={n: pos[n] for n in G}, labels={n: etiquetas[n] for n in G}, node_size=2300, font_size=8,
-                         node_color=["#f4cccc" if n == "U" else "#cfe2f3" for n in G], arrowsize=18, ax=ax)
-        ax.axis("off")
-        st.pyplot(fig)
+        st.markdown("##### Supuestos del análisis")
+        con_u = st.toggle("Mostrar factores no medidos (U)", value=True)
+        # Columna central: Z arriba, M y C entre T e Y, U abajo; así ninguna flecha atraviesa un nodo
+        pos = {"Z": (1.3, 1.05), "M": (1.3, 0.42), "T": (0, 0), "Y": (2.6, 0), "C": (1.3, -0.42), "U": (1.3, -1.0)}
+        info = {
+            "Z": ("Perfil previo", "Edad, carrera, notas previas, familia.<br>Se ajusta por estas variables."),
+            "U": ("No medido", "Ingresos del hogar, motivación, trabajo.<br>Si existe, puede sesgar el resultado."),
+            "T": ("Beca", "El tratamiento cuyo efecto se estima."),
+            "M": ("Rendimiento 1er sem.", "Camino por el que la beca podría actuar.<br>No se ajusta: bloquearía parte del efecto."),
+            "C": ("Cuotas al día", "Consecuencia de la beca y del abandono.<br>No se ajusta: crearía un sesgo."),
+            "Y": ("Abandono", "El resultado."),
+        }
+        aristas = [tuple(e) for e in res["dag_conceptual"] if con_u or "U" not in e]
+        nodos = sorted({n for e in aristas for n in e}, key=list(pos).index)
+        fig = go.Figure()
+        for a, b in aristas:
+            fig.add_annotation(x=pos[b][0], y=pos[b][1], ax=pos[a][0], ay=pos[a][1], xref="x", yref="y", axref="x", ayref="y",
+                               showarrow=True, arrowhead=3, arrowsize=1.1, arrowwidth=1.4, standoff=24, startstandoff=24,
+                               arrowcolor="#c9a3a3" if "U" in (a, b) else "#9a9a9a")
+        colores = {"T": BAJA, "Y": SUBE, "U": "#d9d9d9"}
+        fig.add_trace(go.Scatter(
+            x=[pos[n][0] for n in nodos], y=[pos[n][1] for n in nodos], mode="markers+text",
+            marker=dict(size=44, color=[colores.get(n, "#eef2f7") for n in nodos], line=dict(width=1.5, color="#8a8a8a")),
+            text=[f"<b>{n}</b>" for n in nodos], textfont=dict(color=["white" if n in ("T", "Y") else TEXTO for n in nodos], size=14),
+            customdata=[[info[n][0], info[n][1]] for n in nodos],
+            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<extra></extra>"))
+        for n in nodos:   # T e Y: etiqueta abajo; nodos de la columna central: a la derecha
+            abajo = n in ("T", "Y")
+            fig.add_annotation(x=pos[n][0] + (0 if abajo else 0.17), y=pos[n][1] - (0.21 if abajo else 0), text=info[n][0],
+                               showarrow=False, xanchor="center" if abajo else "left", font=dict(size=12, color=TEXTO_2))
+        estilo(fig, alto=420)
+        fig.update_layout(showlegend=False, margin=dict(l=8, r=8, t=8, b=8))
+        fig.update_xaxes(visible=False, range=[-0.4, 3.0])
+        fig.update_yaxes(visible=False, range=[-1.25, 1.3])
+        st.plotly_chart(fig, use_container_width=True, config=CONFIG)
+        st.caption("Pasá el mouse por cada nodo para ver qué representa. Las flechas son supuestos, no relaciones demostradas.")
     with g2:
-        st.subheader("Efecto según el perfil (CATE)")
-        a = st.slider("Edad", int(grid.age.min()), int(grid.age.max()), 20)
-        n_adm = st.select_slider("Nota de admisión", sorted(grid.admission_grade.unique()), value=125.0)
-        gen = 1 if st.radio("Género ", ["Mujer", "Varón"], horizontal=True) == "Varón" else 0
-        cur = grid[(grid.admission_grade == n_adm) & (grid.gender == gen)].sort_values("age")
-        fila = cur[cur.age == a].iloc[0]
-        st.metric("CATE del perfil", f"{fila.cate:.1f} pp", help=f"IC 95 %: [{fila.ic_inf:.1f}; {fila.ic_sup:.1f}]")
-        fig, ax = plt.subplots(figsize=(6, 3.6))
-        ax.plot(cur.age, cur.cate, c="tab:blue")
-        ax.fill_between(cur.age, cur.ic_inf, cur.ic_sup, alpha=.2)
-        ax.scatter([a], [fila.cate], c="tab:red", zorder=3)
-        ax.axhline(0, c="k", ls="--", lw=.8)
-        ax.axhline(aipw["ATE (pp)"], c="tab:red", ls=":", lw=1, label="ATE")
-        ax.set(title="CATE según la edad (resto del perfil fijo)", xlabel="Edad", ylabel="Efecto sobre P(abandono), pp")
-        ax.legend()
-        st.pyplot(fig)
-        if a > 25:
-            st.warning("Hay pocos becarios mayores de 25 años: en esta zona la estimación es en buena parte extrapolación.")
+        st.markdown("##### Efecto según el perfil")
+        a, b = st.columns(2)
+        notas = sorted(grilla.admission_grade.unique())
+        nota = a.select_slider("Nota de admisión", notas, value=min(notas, key=lambda v: abs(v - 125)))
+        genero = 1 if b.radio("Género ", ["Mujer", "Varón"], horizontal=True) == "Varón" else 0
+        edad_sel = st.slider("Edad", int(grilla.age.min()), int(grilla.age.max()), 20)
+        cur = grilla[(grilla.admission_grade == nota) & (grilla.gender == genero)].sort_values("age")
+        fila = cur[cur.age == edad_sel].iloc[0]
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=np.r_[cur.age, cur.age[::-1]], y=np.r_[cur.ic_sup, cur.ic_inf[::-1]], fill="toself",
+                                 fillcolor="rgba(37,125,224,0.13)", line=dict(width=0), hoverinfo="skip", name="IC 95 %"))
+        fig.add_trace(go.Scatter(x=cur.age, y=cur.cate, mode="lines", line=dict(color=BAJA, width=2), name="Efecto estimado",
+                                 hovertemplate="Edad %{x}: %{y:.1f} pp<extra></extra>"))
+        fig.add_trace(go.Scatter(x=[edad_sel], y=[fila.cate], mode="markers", hoverinfo="skip", showlegend=False,
+                                 marker=dict(size=11, color=BAJA, line=dict(width=2, color="white"))))
+        fig.add_hline(y=0, line_color=EJE, line_width=1)
+        estilo(fig, alto=330)
+        fig.update_layout(margin=dict(l=8, r=8, t=30, b=8))
+        fig.update_xaxes(title="Edad al ingreso")
+        fig.update_yaxes(title="Cambio en la prob. de abandono (pp)")
+        st.plotly_chart(fig, use_container_width=True, config=CONFIG)
+        st.markdown(f"Para este perfil, la beca reduce la probabilidad de abandono en **{-fila.cate:.0f} puntos** "
+                    f"(rango plausible: {-fila.ic_sup:.0f} a {-fila.ic_inf:.0f}).")
+        if edad_sel > 25:
+            st.warning("Hay pocos becarios mayores de 25 años: en esta zona la estimación es poco precisa.")
 
-    st.subheader("Simulación de una política")
-    n_becas = st.number_input("Cantidad de becas a otorgar a estudiantes con este perfil", 1, 5000, 100)
-    st.write(f"Abandonos evitados esperados: **{n_becas * -fila.cate / 100:.0f}** "
-             f"(IC 95 %: {n_becas * -fila.ic_sup / 100:.0f} a {n_becas * -fila.ic_inf / 100:.0f}), "
-             "bajo los supuestos de identificación. No incluye costos: no es un análisis de costo-efectividad.")
+    st.divider()
+    st.markdown("##### ¿Cuántos abandonos se evitarían?")
+    a, b = st.columns([1, 2.2], gap="large")
+    n_becas = a.number_input("Becas a otorgar a estudiantes con el perfil elegido", 10, 5000, 100, step=10)
+    b.markdown(f"<div style='padding-top:1.9rem'>Se evitarían unos <b>{n_becas * -fila.cate / 100:.0f} abandonos</b> "
+               f"(entre {max(0, n_becas * -fila.ic_sup / 100):.0f} y {n_becas * -fila.ic_inf / 100:.0f}). "
+               f"<span style='color:{TEXTO_2}'>No incluye costos.</span></div>", unsafe_allow_html=True)
+
+st.divider()
+st.caption("TP Integrador · Estadística Aplicada y Modelos de Regresión · UCA 2026 · "
+           "[Repositorio](https://github.com/gonzadeg/TP_Integrador_Final) · Datos: UCI Machine Learning Repository (id 697), CC BY 4.0")
