@@ -72,6 +72,7 @@ Las dos preguntas apoyan decisiones distintas de una institución: la primera si
   2. Corregir código y texto del notebook: odds ratios con IC, F1 macro y ponderado, búsqueda completa de hiperparámetros del Random Forest, calibración, curvas de CATE, DAG pasado a DoWhy, eliminación de la variable colineal, estimador AIPW y reescritura de las interpretaciones con los números reales.
   3. Generar la estructura del repositorio: README, `requirements.txt`, código en `src/`, tests de `pytest`, el workflow de GitHub Actions, la primera versión de la Web App y la plantilla de esta bitácora.
   4. Guiar la configuración de GitHub (protección de la rama `main` y flujo de Pull Requests).
+  5. Publicar la Web App en Streamlit Community Cloud y rediseñarla (gráficos interactivos, validaciones de los datos de entrada, tarjetas y paleta apta para daltonismo). Los textos finales y el estilo visual los definió el equipo, y Claude los implementó.
 - **Una segunda IA**, usada como auditoría independiente de la versión corregida por Claude. Detectó 8 problemas metodológicos, que se incorporaron.
 
 Ejemplos de prompts usados: *"Tengo que hacer el TP de la consigna. Ya lo hice. Quiero que me lo corrijas y me digas si falta algo o hay algo mal implementado"*; *"Una IA me dijo todo esto, ¿qué opinás?"*, seguido de *"Aplicalas"*.
