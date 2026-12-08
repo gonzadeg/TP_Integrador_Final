@@ -1,12 +1,10 @@
 # Bitácora de ingeniería
 
-Registro de decisiones del equipo. Cada entrada la firma el responsable del rol correspondiente.
-
 ---
 
 ## Entrada 1: Marco estratégico e hipótesis
 
-**Responsable:** Mateo Moreno, Project Lead & Scrum Master · **Fecha:** 08/12/2026
+**Responsable:** Mateo Moreno, Project Lead & Scrum Master
 
 **Preguntas del trabajo.**
 1. *Predictiva:* ¿qué estudiantes tienen mayor riesgo de abandonar la carrera, con la información disponible en cada momento (al ingreso y tras el 1er semestre)?
@@ -23,7 +21,7 @@ Las dos preguntas apoyan decisiones distintas de una institución: la primera si
 
 ## Entrada 2: Matriz de decisiones estadísticas y supuestos
 
-**Responsable:** Gonzalo Degiuseppe, Backend & ML / Causal Engineer · **Fecha:** 08/12/2026
+**Responsable:** Gonzalo Degiuseppe, Backend & ML / Causal Engineer
 
 | Análisis | Supuesto | Cómo se testeó | Resultado | Decisión y por qué |
 |---|---|---|---|---|
@@ -37,9 +35,9 @@ Las dos preguntas apoyan decisiones distintas de una institución: la primera si
 | Ajuste causal | Rango completo de la matriz de confusores | Rango de [1, Z] | Colinealidad exacta (ver Entrada 3) | Se elimina la variable redundante y se agrega un `assert` |
 | IPW | Positividad | Distribución del propensity score, ESS | 14 % fuera de [0,05; 0,95] | Se reporta el ESS y una sensibilidad recortando a [0,1; 0,9] |
 
-## Entrada 3: Autopsia de experimentos fallidos
+## Entrada 3: Experimentos que no funcionaron
 
-**Responsable:** Mateo Moreno, Project Lead & Scrum Master · **Fecha:** 08/12/2026
+**Responsable:** Mateo Moreno, Project Lead & Scrum Master
 
 1. **Colinealidad exacta en el ajuste causal.** *Qué se intentó:* incluir "Daytime/evening attendance" entre los confusores. *Qué salió mal:* la variable es exactamente 1 − (carrera 8014 + carrera 9991), porque esas son las únicas carreras nocturnas; la matriz de diseño quedaba singular y la regresión tiraba decenas de `SingularMatrixWarning`. *Corrección:* se eliminó la variable y se agregó un `assert` que verifica que la matriz de confusores tenga rango completo. El efecto estimado no cambió (−16,84 pp), porque la información ya estaba en las dummies de carrera.
 2. **Árbol de decisión sin podar.** *Qué se intentó:* un árbol sin restricciones. *Qué salió mal:* llegó a 32 niveles y 566 hojas, con AUC 1,00 en Train y 0,73 en Test: memorizaba los datos de entrenamiento. *Corrección:* poda por complejidad, eligiendo α con validación cruzada; el árbol podado (4 niveles, 9 hojas) tiene AUC 0,84 en Train y 0,85 en Test.
@@ -48,7 +46,7 @@ Las dos preguntas apoyan decisiones distintas de una institución: la primera si
 
 ## Entrada 4: Formalización del debate causal
 
-**Responsable:** Gonzalo Degiuseppe, Backend & ML / Causal Engineer · **Fecha:** 08/12/2026
+**Responsable:** Gonzalo Degiuseppe, Backend & ML / Causal Engineer
 
 **Aristas del DAG (hipótesis de dominio, no mecanismos demostrados).**
 - *Z → T:* la asignación de becas probablemente depende de características previas (edad, situación familiar, carrera, modo de ingreso).
@@ -64,34 +62,35 @@ Las dos preguntas apoyan decisiones distintas de una institución: la primera si
 
 ## Entrada 5: Trazabilidad y uso ético de asistentes de IA
 
-**Responsable:** Gonzalo Degiuseppe, QA & Validation Engineer · **Fecha:** 08/12/2026
+**Responsable:** Gonzalo Degiuseppe, QA & Validation Engineer
 
 **Herramientas usadas y para qué.**
-- **Claude (Anthropic).** Se usó para:
-  1. Revisar el notebook contra la consigna, ejecutarlo de punta a punta y verificar que el texto coincidiera con los resultados.
-  2. Corregir código y texto del notebook: odds ratios con IC, F1 macro y ponderado, búsqueda completa de hiperparámetros del Random Forest, calibración, curvas de CATE, DAG pasado a DoWhy, eliminación de la variable colineal, estimador AIPW y reescritura de las interpretaciones con los números reales.
-  3. Generar la estructura del repositorio: README, `requirements.txt`, código en `src/`, tests de `pytest`, el workflow de GitHub Actions, la primera versión de la Web App y la plantilla de esta bitácora.
-  4. Guiar la configuración de GitHub (protección de la rama `main` y flujo de Pull Requests).
-- **Una segunda IA**, usada como auditoría independiente de la versión corregida por Claude. Detectó 8 problemas metodológicos, que se incorporaron.
+- **Claude (Anthropic).** Lo usamos para:
+  1. Revisar el notebook contra la consigna y ejecutarlo de punta a punta.
+  2. Corregir partes del código y de las interpretaciones del notebook (por ejemplo, la variable colineal del ajuste causal y el estimador AIPW).
+  3. Armar la estructura del repositorio: README, `requirements.txt`, código en `src/`, tests de `pytest`, el workflow de GitHub Actions y la primera versión de la Web App.
+  4. Configurar GitHub (protección de la rama `main` y flujo de Pull Requests).
+  5. Publicar la Web App en Streamlit y rediseñarla. Los textos y el estilo visual los decidimos nosotros; Claude los implementó.
+- También pasamos el trabajo por otra IA como segunda revisión. De ahí salieron varios de los errores de la tabla.
 
-Ejemplos de prompts usados: *"Tengo que hacer el TP de la consigna. Ya lo hice. Quiero que me lo corrijas y me digas si falta algo o hay algo mal implementado"*; *"Una IA me dijo todo esto, ¿qué opinás?"*, seguido de *"Aplicalas"*.
+**Algunos prompts de diseño que usamos.**
+- *"Quiero que sea minimalista, funcional, correcta, que se entienda qué se está mostrando y estéticamente linda."*
+- *"Está un poco todo tirado al aire, no hay separaciones claras entre gráficos... estaría bueno que quede más ordenado con cambios sutiles."*
 
-**Errores o alucinaciones detectados.**
+**Errores que encontramos.**
 
-| Qué afirmó o hizo la IA | Por qué estaba mal | Cómo se detectó |
+| Qué hizo o dijo la IA | Por qué estaba mal | Cómo nos dimos cuenta |
 |---|---|---|
-| Claude afirmó que el notebook original no tenía resultados guardados | Los tenía; solo faltaban los números de ejecución de las celdas (típico de Colab) | Inspección directa del archivo; Claude lo corrigió en la misma sesión |
-| Claude interpretó el robustness value como el mínimo que un confusor debe explicar en ambas variables | El RV corresponde al caso de igual fuerza; un confusor asimétrico también puede anular el efecto | Auditoría con la segunda IA y la bibliografía (Cinelli y Hazlett, 2020) |
-| Claude presentó LinearDML con efecto constante como estimador del ATE | Con heterogeneidad estima un promedio ponderado por e(1−e) | Ídem; se agregó un estimador AIPW |
-| Claude recomendó focalizar becas por nota de admisión | El contraste formal de heterogeneidad no era significativo (p = 0,76) | Ídem; se retiró la recomendación |
-| Claude trató variables del 2º semestre como mediadores | Pueden ser consecuencia del abandono | Ídem; se excluyeron del análisis causal |
-| Claude eligió el modelo y la calibración mirando los resultados en Test | La selección debe hacerse con validación cruzada en Train | Ídem; se rehízo la selección con CV |
+| Dijo que el notebook original no tenía resultados guardados | Sí los tenía; solo faltaban los números de ejecución de las celdas, algo típico de Colab | Abrimos el archivo y lo revisamos |
+| Interpretó el robustness value como lo mínimo que un confusor tiene que explicar en las dos variables | Eso vale solo si el confusor pesa igual en ambas; uno asimétrico también podría anular el efecto | En la segunda revisión, y lo confirmamos con el paper de Cinelli y Hazlett (2020) |
+| Presentó LinearDML con efecto constante como si fuera el ATE | Si el efecto varía entre estudiantes, estima un promedio ponderado por e(1−e) | En la segunda revisión; agregamos un estimador AIPW |
+| Recomendó focalizar las becas según la nota de admisión | El test de heterogeneidad no dio significativo (p = 0,76) | En la segunda revisión; lo confirmamos con el test del notebook y sacamos la recomendación |
+| Puso las variables del 2º semestre como mediadores | Pueden ser consecuencia del abandono: quien abandona no rinde | En la segunda revisión; las sacamos del análisis causal |
+| Eligió el modelo y la calibración mirando los resultados en Test | La elección tiene que hacerse con validación cruzada en Train | En la segunda revisión; rehicimos la selección con validación cruzada |
 
-**Pruebas determinísticas para verificar los resultados.**
-- DoWhy (regresión) reproduce el coeficiente de una regresión OLS hecha a mano (−16,84 pp).
-- El IPW de DoWhy, con el mismo modelo de propensión, coincide con la implementación propia (−16,04 pp).
-- El criterio backdoor se verifica con d-separación sobre el DAG, y DoWhy identifica el mismo conjunto de ajuste.
-- El notebook se re-ejecutó con las versiones fijadas en `requirements.txt` y reproduce exactamente los mismos números.
-- Tests de `pytest` en `/tests`: integridad de datos, ausencia de fuga de información y reproducción de las métricas del notebook.
-
-**Criterio del equipo.** Salvo la estructura inicial del repositorio, que se subió directamente a `main`, los cambios se integran mediante Pull Requests revisados por otro integrante.
+**Cómo lo verificamos.**
+- La estimación de DoWhy por regresión da lo mismo que una regresión OLS hecha a mano: −16,84 pp.
+- El IPW de DoWhy coincide con nuestra propia implementación, usando el mismo modelo de propensión: −16,04 pp.
+- Chequeamos el criterio backdoor con d-separación sobre el DAG, y DoWhy identifica el mismo conjunto de ajuste.
+- Volvimos a correr el notebook con las versiones fijadas en `requirements.txt` y da exactamente los mismos números.
+- Los tests de `pytest` (carpeta `/tests`) controlan la integridad de los datos, que no haya fuga de información y que se reproduzcan las métricas del notebook.

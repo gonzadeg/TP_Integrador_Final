@@ -74,12 +74,6 @@ pip install -r requirements.txt
 3. **Linter:** `ruff check src app tests`
 4. **App local:** `streamlit run app/streamlit_app.py`
 
-## Forma de trabajo
-
-- Nadie sube cambios directo a `main`: cada tarea se hace en una rama propia y se integra con un Pull Request.
-- Cada Pull Request corre automáticamente el linter y los tests (GitHub Actions).
-- El QA revisa el Pull Request y deja su veredicto **[APROBADO]** o **[BLOQUEADO]**. Sin aprobación no se integra.
-
 ## Datos
 
 Realinho, V., Vieira Martins, M., Machado, J. y Baptista, L. (2021). *Predict Students' Dropout and Academic Success* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5MC89. Licencia CC BY 4.0.
